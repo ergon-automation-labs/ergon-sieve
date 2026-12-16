@@ -23,9 +23,16 @@ defmodule BotArmySieve.NATS.Consumer do
 
   # Register subjects with their metadata for runtime discovery
   @subjects [
-    # Add your subjects here:
-    # %{subject: "example.task.list", type: :request_reply, description: "List tasks"},
-    # %{subject: "example.event.>", type: :subscribe, description: "Example events"}
+    %{
+      subject: "intelligence.insights.>",
+      type: :subscribe,
+      description: "Probabilistic insights from analysts"
+    },
+    %{
+      subject: "intelligence.signals.sovereign",
+      type: :request,
+      description: "Publish sovereign signal"
+    }
   ]
 
   def start_link(opts) do
@@ -54,7 +61,7 @@ defmodule BotArmySieve.NATS.Consumer do
 
         subscriptions =
           [
-            # Add your subjects here
+            "intelligence.insights.>"
           ]
           |> Enum.map(fn subject ->
             case Gnat.sub(conn, self(), subject) do
@@ -104,8 +111,11 @@ defmodule BotArmySieve.NATS.Consumer do
 
   @impl true
   def handle_info({:msg, msg}, state) do
+    # ABSOLUTE ENTRY POINT LOG
+    Logger.info("!!! NATS RAW MESSAGE RECEIVED !!! Subject: #{msg.topic}")
+
     BotArmyLibraryRuntime.Tracing.with_consumer_span(msg.topic, Map.get(msg, :headers), fn ->
-      Logger.debug("Received NATS message on subject: #{msg.topic}")
+      Logger.info("Tracing span started for: #{msg.topic}")
 
       # Handle request/reply patterns
       if msg.reply_to do
@@ -152,7 +162,11 @@ defmodule BotArmySieve.NATS.Consumer do
   # Message routing
   defp route_message(message, topic) do
     # Route decoded messages to appropriate handlers
-    Logger.debug("Routing message from #{topic}")
+    if String.starts_with?(topic, "intelligence.insights.") do
+      send(BotArmySieve.Sieve, {:insight, message})
+    else
+      Logger.debug("No handler for topic: #{topic}")
+    end
   end
 
   # Request/reply handlers
